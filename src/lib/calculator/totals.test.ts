@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeTotals, lineTotal, quoteToText, type QuoteLine } from './totals';
+import {
+  computeTotals,
+  lineTotal,
+  quoteToText,
+  servicePrice,
+  type QuoteLine,
+} from './totals';
 
 const lines: QuoteLine[] = [
   { service_id: 'a', name: 'Limpeza', unit: 'un', price: 150, quantity: 2 },
@@ -33,5 +39,15 @@ describe('calculator totals', () => {
     const text = quoteToText({ clientName: 'Ana', lines, discountType: 'value', discount: 0 });
     expect(text).toContain('Cliente: Ana');
     expect(text).toContain('*Total:');
+  });
+});
+
+describe('servicePrice', () => {
+  it('adds the 10,38% card fee on part + motoboy', () => {
+    expect(servicePrice(200, 30)).toEqual({ base: 230, fee: 23.87, final: 253.87 });
+  });
+
+  it('treats invalid values as zero', () => {
+    expect(servicePrice(Number.NaN, -10)).toEqual({ base: 0, fee: 0, final: 0 });
   });
 });

@@ -23,8 +23,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   computeTotals,
+  CARD_FEE_PERCENT,
   formatBRL,
   lineTotal,
+  servicePrice,
   quoteToText,
   type DiscountType,
   type QuoteLine,
@@ -37,6 +39,10 @@ interface ServiceItem {
   description: string | null;
   unit: string;
   price: number;
+  part_cost: number;
+  delivery_cost: number;
+  card_fee_percent: number;
+  card_fee_value: number;
   active: boolean;
 }
 
@@ -61,7 +67,7 @@ interface ContactOption {
 
 type Tab = 'calculator' | 'services' | 'quotes';
 
-const emptyServiceForm = { id: '', name: '', description: '', unit: 'un', price: '' };
+const emptyServiceForm = { id: '', name: '', description: '', partCost: '', deliveryCost: '' };
 
 const selectClass =
   'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring dark:bg-input/30';
@@ -128,7 +134,14 @@ export default function CalculatorPage() {
     if (s.error) toast.error(`Erro ao carregar serviços: ${s.error.message}`);
     if (q.error) toast.error(`Erro ao carregar orçamentos: ${q.error.message}`);
     setServices(
-      (s.data ?? []).map((r) => ({ ...r, price: Number(r.price) })) as ServiceItem[],
+      (s.data ?? []).map((r) => ({
+        ...r,
+        price: Number(r.price),
+        part_cost: Number(r.part_cost ?? 0),
+        delivery_cost: Number(r.delivery_cost ?? 0),
+        card_fee_percent: Number(r.card_fee_percent ?? CARD_FEE_PERCENT),
+        card_fee_value: Number(r.card_fee_value ?? 0),
+      })) as ServiceItem[],
     );
     setQuotes(
       (q.data ?? []).map((r) => ({
@@ -148,6 +161,10 @@ export default function CalculatorPage() {
   }, [load]);
 
   const activeServices = useMemo(() => services.filter((s) => s.active), [services]);
+  const serviceCalc = servicePrice(
+    toNumber(serviceForm.partCost),
+    toNumber(serviceForm.deliveryCost),
+  );
   const totals = useMemo(
     () => computeTotals(lines, discountType, toNumber(discount)),
     [lines, discountType, discount],
@@ -281,8 +298,12 @@ export default function CalculatorPage() {
       account_id: accountId,
       name: serviceForm.name.trim(),
       description: serviceForm.description.trim() || null,
-      unit: serviceForm.unit.trim() || 'un',
-      price: Math.max(0, toNumber(serviceForm.price)),
+      unit: 'un',
+      part_cost: Math.max(0, toNumber(serviceForm.partCost)),
+      delivery_cost: Math.max(0, toNumber(serviceForm.deliveryCost)),
+      card_fee_percent: CARD_FEE_PERCENT,
+      card_fee_value: serviceCalc.fee,
+      price: serviceCalc.final,
     };
     const res = serviceForm.id
       ? await supabase.from('service_items').update(payload).eq('id', serviceForm.id)
@@ -378,7 +399,7 @@ export default function CalculatorPage() {
                             <option value="">Selecione…</option>
                             {activeServices.map((s) => (
                               <option key={s.id} value={s.id}>
-                                {s.name} — {formatBRL(s.price)}/{s.unit}
+                                {s.name} — {formatBRL(s.price)}
                               </option>
                             ))}
                           </select>
@@ -603,24 +624,47 @@ export default function CalculatorPage() {
                   <div className="flex gap-2">
                     <div className="flex-1">
                       <label className="mb-1 block text-xs text-muted-foreground">
-                        Preço (R$)
+                        Valor da Peça (R$)
                       </label>
                       <Input
                         inputMode="decimal"
-                        value={serviceForm.price}
+                        value={serviceForm.partCost}
                         placeholder="0,00"
-                        onChange={(e) => setServiceForm({ ...serviceForm, price: e.target.value })}
+                        onChange={(e) =>
+                          setServiceForm({ ...serviceForm, partCost: e.target.value })
+                        }
                       />
                     </div>
-                    <div className="w-28">
-                      <label className="mb-1 block text-xs text-muted-foreground">Unidade</label>
+                    <div className="flex-1">
+                      <label className="mb-1 block text-xs text-muted-foreground">
+                        Valor Motoboy (R$)
+                      </label>
                       <Input
-                        value={serviceForm.unit}
-                        placeholder="un, h, m²"
-                        onChange={(e) => setServiceForm({ ...serviceForm, unit: e.target.value })}
+                        inputMode="decimal"
+                        value={serviceForm.deliveryCost}
+                        placeholder="0,00"
+                        onChange={(e) =>
+                          setServiceForm({ ...serviceForm, deliveryCost: e.target.value })
+                        }
                       />
                     </div>
                   </div>
+                  <dl className="space-y-1 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Peça + Motoboy</dt>
+                      <dd>{formatBRL(serviceCalc.base)}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">
+                        Taxa cartão ({CARD_FEE_PERCENT.toLocaleString('pt-BR')}%)
+                      </dt>
+                      <dd>{formatBRL(serviceCalc.fee)}</dd>
+                    </div>
+                    <div className="flex justify-between pt-1 text-base font-bold">
+                      <dt>Valor final</dt>
+                      <dd className="text-primary">{formatBRL(serviceCalc.final)}</dd>
+                    </div>
+                  </dl>
                   <div className="flex gap-2">
                     <Button onClick={saveService} disabled={savingService || !canEdit}>
                       {savingService ? (
@@ -657,9 +701,13 @@ export default function CalculatorPage() {
                                 {s.description}
                               </p>
                             )}
+                            <p className="text-xs text-muted-foreground">
+                              Peça {formatBRL(s.part_cost)} · Motoboy{' '}
+                              {formatBRL(s.delivery_cost)} · Taxa {formatBRL(s.card_fee_value)}
+                            </p>
                           </div>
-                          <span className="text-sm whitespace-nowrap">
-                            {formatBRL(s.price)}/{s.unit}
+                          <span className="text-sm font-semibold whitespace-nowrap">
+                            {formatBRL(s.price)}
                           </span>
                           <Button variant="ghost" size="sm" onClick={() => toggleService(s)}>
                             {s.active ? 'Desativar' : 'Ativar'}
@@ -673,8 +721,8 @@ export default function CalculatorPage() {
                                 id: s.id,
                                 name: s.name,
                                 description: s.description ?? '',
-                                unit: s.unit,
-                                price: String(s.price),
+                                partCost: String(s.part_cost),
+                                deliveryCost: String(s.delivery_cost),
                               })
                             }
                           >

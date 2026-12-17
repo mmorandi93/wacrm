@@ -59,3 +59,21 @@ export function quoteToText(opts: {
   if (opts.notes) out.push('', opts.notes);
   return out.join('\n');
 }
+
+/** Card machine fee charged on every service, in percent. */
+export const CARD_FEE_PERCENT = 10.38;
+
+/**
+ * Final service price: part + motoboy, plus the card fee charged on
+ * that sum (fee = base × percent / 100; final = base + fee).
+ */
+export function servicePrice(
+  partCost: number,
+  deliveryCost: number,
+  feePercent: number = CARD_FEE_PERCENT,
+) {
+  const safe = (n: number) => (Number.isFinite(n) ? Math.max(0, n) : 0);
+  const base = round2(safe(partCost) + safe(deliveryCost));
+  const fee = round2((base * safe(feePercent)) / 100);
+  return { base, fee, final: round2(base + fee) };
+}

@@ -73,3 +73,11 @@ CREATE TRIGGER set_updated_at BEFORE UPDATE ON service_quotes
 -- New Supabase projects don't grant table privileges to API roles by default.
 GRANT SELECT, INSERT, UPDATE, DELETE ON service_items, service_quotes TO authenticated;
 GRANT ALL ON service_items, service_quotes TO service_role;
+
+-- Cost breakdown per service: part + delivery (motoboy), plus the card
+-- machine fee. `price` keeps the final value used by the calculator.
+ALTER TABLE service_items
+  ADD COLUMN IF NOT EXISTS part_cost NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (part_cost >= 0),
+  ADD COLUMN IF NOT EXISTS delivery_cost NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (delivery_cost >= 0),
+  ADD COLUMN IF NOT EXISTS card_fee_percent NUMERIC(5,2) NOT NULL DEFAULT 10.38 CHECK (card_fee_percent >= 0 AND card_fee_percent < 100),
+  ADD COLUMN IF NOT EXISTS card_fee_value NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (card_fee_value >= 0);
