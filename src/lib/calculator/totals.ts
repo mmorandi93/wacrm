@@ -64,8 +64,9 @@ export function quoteToText(opts: {
 export const CARD_FEE_PERCENT = 10.38;
 
 /**
- * Final service price: part + motoboy, plus the card fee charged on
- * that sum (fee = base × percent / 100; final = base + fee).
+ * Final service price with the card fee built in: the customer pays
+ * `final`, the machine keeps `fee` (= final × percent / 100), and what
+ * is left is exactly part + motoboy (`base`).
  */
 export function servicePrice(
   partCost: number,
@@ -74,6 +75,7 @@ export function servicePrice(
 ) {
   const safe = (n: number) => (Number.isFinite(n) ? Math.max(0, n) : 0);
   const base = round2(safe(partCost) + safe(deliveryCost));
-  const fee = round2((base * safe(feePercent)) / 100);
-  return { base, fee, final: round2(base + fee) };
+  const pct = Math.min(safe(feePercent), 99);
+  const final = round2(base / (1 - pct / 100));
+  return { base, fee: round2(final - base), final };
 }

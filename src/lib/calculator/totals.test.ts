@@ -43,8 +43,11 @@ describe('calculator totals', () => {
 });
 
 describe('servicePrice', () => {
-  it('adds the 10,38% card fee on part + motoboy', () => {
-    expect(servicePrice(200, 30)).toEqual({ base: 230, fee: 23.87, final: 253.87 });
+  it('builds the 10,38% card fee into the final price', () => {
+    const r = servicePrice(200, 30);
+    expect(r).toEqual({ base: 230, fee: 26.64, final: 256.64 });
+    // After the machine takes its cut, part + motoboy remain.
+    expect(Math.round((r.final * (1 - 0.1038)) * 100) / 100).toBe(230);
   });
 
   it('treats invalid values as zero', () => {
